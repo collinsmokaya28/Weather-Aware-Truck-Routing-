@@ -25,22 +25,38 @@ class RawRoute:
 
 
 def _extract_via_summary(route_payload: dict, fallback_index: int) -> str:
-    """Extract primary highway refs or major road names from OSRM step metadata."""
-    refs: list[str] = []
+    """Extract primary highway refs (or longest road segments) from OSRM step metadata."""
+    ref_distances: dict[str, float] = {}
+    road_distances: dict[str, float] = {}
+
     for leg in route_payload.get("legs", []):
         for step in leg.get("steps", []):
-            ref = (step.get("ref") or "").strip()
-            name = (step.get("name") or "").strip()
-            label = ref or name
-            if not label:
-                continue
-            primary = label.split(";")[0].strip()
-            if primary and primary not in refs and len(primary) <= 28:
-                refs.append(primary)
-            if len(refs) >= 3:
-                return " -> ".join(refs)
-    if refs:
-        return " -> ".join(refs)
+            step_dist = float(step.get("distance", 0.0))
+            raw_ref = (step.get("ref") or "").strip()
+            raw_name = (step.get("name") or "").strip()
+
+            if raw_ref:
+                primary_ref = raw_ref.split(";")[0].strip()
+                if primary_ref and len(primary_ref) <= 24:
+                    ref_distances[primary_ref] = ref_distances.get(primary_ref, 0.0) + step_dist
+
+            if raw_name:
+                primary_name = raw_name.split(";")[0].strip()
+                if primary_name and len(primary_name) <= 28:
+                    road_distances[primary_name] = road_distances.get(primary_name, 0.0) + step_dist
+
+    if ref_distances:
+        top_refs = [
+            label for label, _ in sorted(ref_distances.items(), key=lambda item: -item[1])[:3]
+        ]
+        return " / ".join(top_refs)
+
+    if road_distances:
+        top_roads = [
+            label for label, _ in sorted(road_distances.items(), key=lambda item: -item[1])[:3]
+        ]
+        return " / ".join(top_roads)
+
     return f"Corridor Option {fallback_index + 1}"
 
 
