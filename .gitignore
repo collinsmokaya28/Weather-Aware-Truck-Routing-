@@ -1,0 +1,26 @@
+# Python / Django
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+db.sqlite3
+staticfiles/
+.pytest_cache/
+
+# Node / React / Vite
+node_modules/
+frontend/node_modules/
+frontend/dist/
+.vite/
+
+# Vercel & Environment
+.vercel/
+.env
+.env.local
+.env.*.local
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+*.log
