@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
+import { CorridorCanvasHeatmapLayer } from "./CanvasHeatmapLayer";
 import type {
   AnalyzedRoute,
   GeoPoint,
@@ -35,11 +36,15 @@ export function RouteMap({
   routes,
   selectedRouteId,
   activeCheckpointIndex,
+  heatmapFrame,
+  heatmapMode,
+  showHeatmap,
   onSelectRoute,
   onSelectCheckpoint,
 }: RouteMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const heatmapLayerRef = useRef<CorridorCanvasHeatmapLayer | null>(null);
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const checkpointLayerRef = useRef<L.LayerGroup | null>(null);
   const markerByIndexRef = useRef<Map<number, L.CircleMarker>>(new Map());
@@ -62,6 +67,7 @@ export function RouteMap({
       maxZoom: 19,
     }).addTo(map);
 
+    heatmapLayerRef.current = new CorridorCanvasHeatmapLayer().addTo(map);
     routeLayerRef.current = L.layerGroup().addTo(map);
     checkpointLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
@@ -69,10 +75,19 @@ export function RouteMap({
     return () => {
       map.remove();
       mapRef.current = null;
+      heatmapLayerRef.current = null;
       routeLayerRef.current = null;
       checkpointLayerRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const layer = heatmapLayerRef.current;
+    if (!layer) {
+      return;
+    }
+    layer.setData(heatmapFrame?.points ?? [], heatmapMode, showHeatmap);
+  }, [heatmapFrame, heatmapMode, showHeatmap]);
 
   useEffect(() => {
     const map = mapRef.current;
