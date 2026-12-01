@@ -15,6 +15,13 @@ ALLOWED_HOSTS = [
     for host in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1,.vercel.app").split(",")
     if host.strip()
 ]
+for env_host in (
+    os.environ.get("VERCEL_URL"),
+    os.environ.get("VERCEL_BRANCH_URL"),
+    os.environ.get("VERCEL_PROJECT_PRODUCTION_URL"),
+):
+    if env_host and env_host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(env_host)
 
 INSTALLED_APPS = [
     "django.contrib.contenttypes",

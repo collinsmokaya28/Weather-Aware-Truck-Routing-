@@ -8,6 +8,4 @@ if str(BACKEND_DIR) not in sys.path:
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 
-from django.core.wsgi import get_wsgi_application  # noqa: E402
-
-app = get_wsgi_application()
+from config.wsgi import application as app  # noqa: E402, F401
