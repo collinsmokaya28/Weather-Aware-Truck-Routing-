@@ -1,5 +1,7 @@
 # Weather-Aware Truck Routing
 
+**Live Application:** https://weather-aware-truck-routing-gold-iota.vercel.app
+
 A full-stack **React + Django** dispatch application that evaluates **3 drivable truck corridors** between an origin and destination, samples forecast weather along each route at the truck's **estimated arrival time (ETA)** every **10 / 25 / 50 miles**, applies **weather and cargo-load risk rules**, recommends the safest corridor, and renders an interactive **Leaflet map** with a **0–48 hour corridor weather heatmap slider**.
 
 ---
@@ -128,3 +130,4 @@ Vite proxies `/api/*` requests to `http://127.0.0.1:8000` during local developme
   "checkpoint_interval_miles": 25
 }
 ```
+
