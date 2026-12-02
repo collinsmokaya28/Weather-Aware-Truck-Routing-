@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import { CorridorCanvasHeatmapLayer } from "./CanvasHeatmapLayer";
 import type {
@@ -27,8 +27,70 @@ interface RouteMapProps {
   onSelectCheckpoint: (index: number) => void;
 }
 
+type BasemapId = "streets" | "dark" | "satellite";
+
 const DEFAULT_CENTER: [number, number] = [39.8283, -98.5795];
 const DEFAULT_ZOOM = 4;
+
+const BASEMAP_OPTIONS: { id: BasemapId; label: string }[] = [
+  { id: "streets", label: "Streets" },
+  { id: "dark", label: "Dark" },
+  { id: "satellite", label: "Satellite" },
+];
+
+function createBasemapGroup(basemap: BasemapId): L.LayerGroup {
+  if (basemap === "dark") {
+    return L.layerGroup([
+      L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+        {
+          attribution: "Tiles &copy; Esri &mdash; Esri, HERE, Garmin, FAO, NOAA, USGS",
+          maxZoom: 16,
+        }
+      ),
+      L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+        {
+          maxZoom: 16,
+        }
+      ),
+    ]);
+  }
+
+  if (basemap === "satellite") {
+    return L.layerGroup([
+      L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        {
+          attribution: "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics",
+          maxZoom: 19,
+        }
+      ),
+      L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
+        {
+          maxZoom: 19,
+        }
+      ),
+      L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+        {
+          maxZoom: 19,
+        }
+      ),
+    ]);
+  }
+
+  return L.layerGroup([
+    L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+      {
+        attribution: "Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ, USGS, Intermap, iPC, NRCAN, METI, TomTom",
+        maxZoom: 19,
+      }
+    ),
+  ]);
+}
 
 export function RouteMap({
   origin,
@@ -42,8 +104,10 @@ export function RouteMap({
   onSelectRoute,
   onSelectCheckpoint,
 }: RouteMapProps) {
+  const [basemap, setBasemap] = useState<BasemapId>("streets");
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const basemapLayerRef = useRef<L.LayerGroup | null>(null);
   const heatmapLayerRef = useRef<CorridorCanvasHeatmapLayer | null>(null);
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const checkpointLayerRef = useRef<L.LayerGroup | null>(null);
@@ -62,11 +126,7 @@ export function RouteMap({
       preferCanvas: true,
     });
 
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-      attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
-      maxZoom: 19,
-    }).addTo(map);
-
+    basemapLayerRef.current = createBasemapGroup("streets").addTo(map);
     heatmapLayerRef.current = new CorridorCanvasHeatmapLayer().addTo(map);
     routeLayerRef.current = L.layerGroup().addTo(map);
     checkpointLayerRef.current = L.layerGroup().addTo(map);
@@ -75,11 +135,28 @@ export function RouteMap({
     return () => {
       map.remove();
       mapRef.current = null;
+      basemapLayerRef.current = null;
       heatmapLayerRef.current = null;
       routeLayerRef.current = null;
       checkpointLayerRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) {
+      return;
+    }
+    if (basemapLayerRef.current) {
+      map.removeLayer(basemapLayerRef.current);
+    }
+    basemapLayerRef.current = createBasemapGroup(basemap).addTo(map);
+    basemapLayerRef.current.eachLayer((layer) => {
+      if ("bringToBack" in layer && typeof layer.bringToBack === "function") {
+        layer.bringToBack();
+      }
+    });
+  }, [basemap]);
 
   useEffect(() => {
     const layer = heatmapLayerRef.current;
@@ -108,7 +185,7 @@ export function RouteMap({
 
     for (const route of orderedForPaint) {
       const isSelected = route.route_id === selectedRouteId;
-      const stroke = ROUTE_STROKE_COLORS[route.route_id] ?? "#38bdf8";
+      const stroke = ROUTE_STROKE_COLORS[route.route_id] ?? "#0284c7";
 
       for (const pt of route.geometry) {
         bounds.extend(pt);
@@ -117,15 +194,23 @@ export function RouteMap({
       if (isSelected && route.is_recommended) {
         L.polyline(route.geometry, {
           color: "#10b981",
-          weight: 10,
-          opacity: 0.25,
+          weight: 12,
+          opacity: 0.35,
         }).addTo(routeGroup);
       }
 
+      // Dark casing ensures high contrast on both light street maps and satellite imagery
+      L.polyline(route.geometry, {
+        color: "#0f172a",
+        weight: isSelected ? 9 : 6,
+        opacity: isSelected ? 0.85 : 0.45,
+        dashArray: isSelected ? undefined : "7 6",
+      }).addTo(routeGroup);
+
       const line = L.polyline(route.geometry, {
         color: stroke,
-        weight: isSelected ? 6 : 4,
-        opacity: isSelected ? 0.95 : 0.45,
+        weight: isSelected ? 5.5 : 3.5,
+        opacity: isSelected ? 0.98 : 0.72,
         dashArray: isSelected ? undefined : "7 6",
       }).addTo(routeGroup);
 
@@ -144,7 +229,7 @@ export function RouteMap({
       L.circleMarker([origin.lat, origin.lng], {
         radius: 8,
         color: "#ffffff",
-        weight: 2,
+        weight: 2.5,
         fillColor: "#0ea5e9",
         fillOpacity: 1,
       })
@@ -157,7 +242,7 @@ export function RouteMap({
       L.circleMarker([destination.lat, destination.lng], {
         radius: 8,
         color: "#ffffff",
-        weight: 2,
+        weight: 2.5,
         fillColor: "#a855f7",
         fillOpacity: 1,
       })
@@ -194,9 +279,9 @@ export function RouteMap({
       const marker = L.circleMarker([cp.lat, cp.lng], {
         radius: isFocused ? 9 : 6,
         color: isFocused ? "#ffffff" : "#0f172a",
-        weight: isFocused ? 3 : 1.5,
+        weight: isFocused ? 3 : 2,
         fillColor: colorHex,
-        fillOpacity: 0.95,
+        fillOpacity: 0.96,
       }).addTo(cpGroup);
 
       const triggerRows = cp.risk.triggers
@@ -242,6 +327,24 @@ export function RouteMap({
   }, [activeCheckpointIndex]);
 
   return (
-    <div ref={containerRef} className="h-full w-full rounded-xl border border-slate-800" />
+    <div className="relative h-full w-full">
+      <div ref={containerRef} className="h-full w-full rounded-xl border border-slate-800" />
+      <div className="absolute top-3 right-3 z-[500] flex items-center gap-1 rounded-lg border border-slate-700/90 bg-slate-900/90 p-1 shadow-lg backdrop-blur">
+        {BASEMAP_OPTIONS.map((opt) => (
+          <button
+            key={opt.id}
+            type="button"
+            onClick={() => setBasemap(opt.id)}
+            className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+              basemap === opt.id
+                ? "bg-sky-500 text-slate-950"
+                : "text-slate-300 hover:bg-slate-800"
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
